@@ -1,0 +1,206 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+  <meta name="theme-color" content="#0f7c8c">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Tremor">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="icon" type="image/png" href="icons/favicon-32.png">
+  <title>Tremor Analyzer</title>
+  <link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M2 16h5l3-8 4 16 4-12 3 8 2-4h7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <span>Tremor Analyzer</span>
+    </div>
+    <button id="btn-home" class="link hidden" type="button">Home</button>
+  </header>
+
+  <main>
+    <!-- ============ 1. Patient details ============ -->
+    <section id="screen-patient" class="screen active">
+      <div id="install-hint" class="card install-hint hidden">
+        <div>
+          <h2>Install on this iPhone</h2>
+          <p>Tap <b>Share</b> <svg class="ios-share" viewBox="0 0 20 24" aria-label="Share icon"><path d="M10 2v13M5.5 6.5 10 2l4.5 4.5M6 10H3v12h14V10h-3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            in Safari, then <b>Add to Home Screen</b>. Open the app from its icon; it then works full-screen and offline, and keeps its calibration.</p>
+        </div>
+        <button id="btn-hint-close" class="link" type="button" aria-label="Hide">✕</button>
+      </div>
+      <form id="patient-form" class="card" novalidate>
+        <h2>Patient details</h2>
+        <label>Full name <span class="req">*</span>
+          <input id="p-name" name="name" type="text" autocomplete="off" required>
+        </label>
+        <div class="row">
+          <label>Age (years) <span class="req">*</span>
+            <input id="p-age" name="age" type="number" inputmode="numeric" min="0" max="120" required>
+          </label>
+          <label>Hospital ID <span class="req">*</span>
+            <input id="p-id" name="hid" type="text" autocomplete="off" autocapitalize="characters" required>
+          </label>
+        </div>
+        <fieldset>
+          <legend>Gender <span class="req">*</span></legend>
+          <div class="seg" data-name="gender">
+            <button type="button" data-v="Male">Male</button>
+            <button type="button" data-v="Female">Female</button>
+            <button type="button" data-v="Other">Other</button>
+          </div>
+        </fieldset>
+        <label>Suspected diagnosis
+          <input id="p-dx" name="dx" type="text" list="dx-list" autocomplete="off" placeholder="Type or choose">
+          <datalist id="dx-list">
+            <option value="Essential tremor"></option>
+            <option value="Parkinson's disease"></option>
+            <option value="Dystonic tremor"></option>
+            <option value="Enhanced physiological tremor"></option>
+            <option value="Drug-induced tremor"></option>
+            <option value="Cerebellar tremor"></option>
+            <option value="Holmes tremor"></option>
+            <option value="Functional tremor"></option>
+            <option value="Orthostatic tremor"></option>
+            <option value="Undetermined"></option>
+          </datalist>
+        </label>
+        <div class="row">
+          <fieldset>
+            <legend>Hand tested</legend>
+            <div class="seg" data-name="hand">
+              <button type="button" data-v="Right" class="on">Right</button>
+              <button type="button" data-v="Left">Left</button>
+            </div>
+          </fieldset>
+          <fieldset>
+            <legend>Condition</legend>
+            <div class="seg" data-name="condition">
+              <button type="button" data-v="Rest" class="on">Rest</button>
+              <button type="button" data-v="Postural">Postural</button>
+            </div>
+          </fieldset>
+        </div>
+        <p id="form-error" class="error" role="alert"></p>
+      </form>
+
+      <div class="card instructions">
+        <h2>How to hold the phone</h2>
+        <ol>
+          <li>Seat the patient comfortably. Remove any phone case or grip if possible.</li>
+          <li>Place the phone <b>flat in the palm</b> of the hand being tested, <b>screen facing up</b>, top of the phone towards the fingers.</li>
+          <li>Let the hand <b>cradle</b> the phone. Do not grip it tightly; the thumb rests lightly on the edge.</li>
+          <li><b>Rest:</b> forearm and hand relaxed on the thigh or armrest.<br><b>Postural:</b> arm stretched out in front at shoulder height, palm up.</li>
+          <li>Press <b>Start</b>. After a 3-second countdown the phone records for <b>30 seconds</b>. The patient should stay still and not talk.</li>
+        </ol>
+      </div>
+
+      <div class="card cal-card">
+        <div>
+          <h2>Calibration</h2>
+          <p id="cal-status" class="muted">Not calibrated on this phone.</p>
+        </div>
+        <button id="btn-calibrate" class="secondary" type="button">Calibrate</button>
+      </div>
+
+      <button id="btn-start" class="primary big" type="button">Start 30-second recording</button>
+      <p class="footnote">Research tool. Not a certified medical device.</p>
+    </section>
+
+    <!-- ============ 2. Calibration ============ -->
+    <section id="screen-cal" class="screen">
+      <div class="card">
+        <h2>Step 1 · Rest calibration <span class="tag">required</span></h2>
+        <p>Measures the accelerometer gain against gravity (9.81 m/s²) and the sensor noise floor.</p>
+        <ol>
+          <li>Put the phone <b>flat on a stable table</b>, screen up.</li>
+          <li>Press the button and <b>do not touch</b> the phone or the table for 5 seconds.</li>
+        </ol>
+        <button id="btn-cal-rest" class="primary" type="button">Start 5-second rest calibration</button>
+        <div id="cal-rest-progress" class="progress hidden"><div></div></div>
+        <div id="cal-rest-result" class="result-box hidden"></div>
+      </div>
+
+      <div class="card">
+        <h2>Step 2 · Distance calibration <span class="tag soft">recommended</span></h2>
+        <p>Checks that double-integrating the acceleration gives the correct distance in centimetres, and corrects it if needed.</p>
+        <ol>
+          <li>Mark two lines on the table a known distance apart (a ruler works).</li>
+          <li>Put the phone flat on the table with its short edge at the first line.</li>
+          <li>Press the button, then <b>slide the phone back and forth</b> between the two lines along its long axis, touching each line, about <b>once per second</b>, for 12 seconds.</li>
+        </ol>
+        <label class="inline">Distance between lines (cm)
+          <input id="cal-known" type="number" inputmode="decimal" min="2" max="40" step="0.5" value="10">
+        </label>
+        <button id="btn-cal-ruler" class="primary" type="button">Start 12-second distance calibration</button>
+        <div id="cal-ruler-progress" class="progress hidden"><div></div></div>
+        <canvas id="cal-ruler-plot" class="plot short hidden"></canvas>
+        <div id="cal-ruler-result" class="result-box hidden"></div>
+      </div>
+
+      <button id="btn-cal-done" class="secondary big" type="button">Done</button>
+    </section>
+
+    <!-- ============ 3. Recording ============ -->
+    <section id="screen-rec" class="screen">
+      <div class="rec-head card">
+        <div>
+          <div id="rec-patient" class="muted small"></div>
+          <div id="rec-status" class="rec-status">Get ready</div>
+        </div>
+        <div id="rec-timer" class="timer">3</div>
+      </div>
+      <div class="progress thick"><div id="rec-progress"></div></div>
+      <div class="live-stats">
+        <div><span id="live-freq">–</span><small>Peak frequency (Hz)</small></div>
+        <div><span id="live-acc">–</span><small>Max accel. (m/s²)</small></div>
+        <div><span id="live-disp">–</span><small>Displacement (cm)</small></div>
+      </div>
+      <canvas id="live-time" class="plot"></canvas>
+      <canvas id="live-fft" class="plot"></canvas>
+      <canvas id="live-disp-fft" class="plot"></canvas>
+      <div id="live-rate" class="muted small center"></div>
+      <button id="btn-cancel" class="secondary" type="button">Cancel</button>
+    </section>
+
+    <!-- ============ 4. Results ============ -->
+    <section id="screen-res" class="screen">
+      <div class="card">
+        <h2 id="res-title">Results</h2>
+        <div id="res-patient" class="muted small"></div>
+        <div id="res-tiles" class="tiles"></div>
+        <div id="res-notes"></div>
+      </div>
+      <canvas id="res-acc-spec" class="plot tall"></canvas>
+      <canvas id="res-disp-spec" class="plot tall"></canvas>
+      <canvas id="res-acc-time" class="plot"></canvas>
+      <canvas id="res-disp-time" class="plot"></canvas>
+      <canvas id="res-gyro-spec" class="plot hidden"></canvas>
+      <div class="card">
+        <h2>All measurements</h2>
+        <table id="res-table" class="kv"></table>
+      </div>
+      <div class="btn-grid">
+        <button id="btn-share" class="primary" type="button">Save / share report</button>
+        <button id="btn-csv" class="secondary" type="button">Export raw data (CSV)</button>
+        <button id="btn-repeat" class="secondary" type="button">Repeat test</button>
+        <button id="btn-new" class="secondary" type="button">New patient</button>
+      </div>
+      <p id="save-msg" class="muted small center"></p>
+    </section>
+  </main>
+
+  <div id="toast" class="toast"></div>
+
+  <script src="vendor/capacitor.js"></script>
+  <script src="js/dsp.js"></script>
+  <script src="js/plot.js"></script>
+  <script src="js/sensors.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
