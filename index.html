@@ -86,6 +86,10 @@
             </div>
           </fieldset>
         </div>
+        <label>Distance wrist crease → phone centre (cm)
+          <input id="p-lever" name="lever" type="number" inputmode="decimal" min="1" max="40" step="0.5" value="8">
+          <span class="hint">Converts rotational tremor (degrees) into displacement in cm. Leave empty for degrees only.</span>
+        </label>
         <p id="form-error" class="error" role="alert"></p>
       </form>
 
@@ -160,10 +164,12 @@
         <div><span id="live-freq">–</span><small>Peak frequency (Hz)</small></div>
         <div><span id="live-acc">–</span><small>Max accel. (m/s²)</small></div>
         <div><span id="live-disp">–</span><small>Displacement (cm)</small></div>
+        <div><span id="live-rot">–</span><small>Rotation (°)</small></div>
       </div>
       <canvas id="live-time" class="plot"></canvas>
       <canvas id="live-fft" class="plot"></canvas>
       <canvas id="live-disp-fft" class="plot"></canvas>
+      <canvas id="live-rot-fft" class="plot"></canvas>
       <div id="live-rate" class="muted small center"></div>
       <button id="btn-cancel" class="secondary" type="button">Cancel</button>
     </section>
@@ -180,7 +186,8 @@
       <canvas id="res-disp-spec" class="plot tall"></canvas>
       <canvas id="res-acc-time" class="plot"></canvas>
       <canvas id="res-disp-time" class="plot"></canvas>
-      <canvas id="res-gyro-spec" class="plot hidden"></canvas>
+      <canvas id="res-rot-spec" class="plot tall hidden"></canvas>
+      <canvas id="res-rot-time" class="plot hidden"></canvas>
       <div class="card">
         <h2>All measurements</h2>
         <table id="res-table" class="kv"></table>

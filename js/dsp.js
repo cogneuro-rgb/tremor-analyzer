@@ -351,12 +351,35 @@
       const gf1 = Math.max(BAND.lo, gpk.freq - BAND.peakHalfWidth), gf2 = Math.min(hi, gpk.freq + BAND.peakHalfWidth);
       const gPeak = Math.sqrt(sumSq(g.map(c => fftFilter(c, fs, gf1, gf2, 0, 0.3))));
       const angPeak = Math.sqrt(sumSq(g.map(c => fftFilter(c, fs, gf1, gf2, 1, 0.3))));
+      // Rotational (angular) displacement: angular velocity integrated once, tremor band
+      const angBand = g.map(c => fftFilter(c, fs, BAND.lo, hi, 1));          // degrees
+      const pcaAng = principalAxis(angBand);
+      const angSpecDeg = new Float64Array(gSpec.f.length);                   // angle amplitude vs frequency
+      for (let k = 0; k < gSpec.f.length; k++) {
+        const f = gSpec.f[k];
+        angSpecDeg[k] = (f >= BAND.lo && f <= hi) ? gSpec.amp[k] / (TWO_PI * f) : NaN;
+      }
+      const leverCm = opts.leverCm > 0 ? opts.leverCm : null;
+      const angleAmpDeg = Math.SQRT2 * angPeak;
+      const DEG = Math.PI / 180;
+      // Phone axes when it lies flat in the palm, screen up, top towards the fingers
+      const AXIS_NAMES = ['x (across the phone): wrist flexion / extension',
+        'y (along the phone): forearm pronation / supination',
+        'z (through the screen): radial / ulnar deviation'];
+      const ai = pcaAng.axis.map(Math.abs).reduce((b, v, i, a) => (v > a[b] ? i : b), 0);
       res.gyro = {
         peakFreq: gpk.freq,
-        peakAmp: Math.SQRT2 * gPeak,          // deg/s
-        angleAmpDeg: Math.SQRT2 * angPeak,    // degrees (0-peak)
+        peakAmp: Math.SQRT2 * gPeak,                    // deg/s
+        angleAmpDeg,                                    // degrees (0-peak) at the dominant frequency
+        anglePeakToPeakDeg: 2 * angleAmpDeg,
+        angleRmsDeg: Math.sqrt(sumSq(angBand)),         // tremor band
+        angleMaxPeakToPeakDeg: percentile(pcaAng.proj, 99) - percentile(pcaAng.proj, 1),
+        mainAxis: AXIS_NAMES[ai], mainAxisShare: Math.abs(pcaAng.axis[ai]),
+        leverCm,
+        arcAmpCm: leverCm ? angleAmpDeg * DEG * leverCm : NaN,               // s = r·θ
+        arcPeakToPeakCm: leverCm ? 2 * angleAmpDeg * DEG * leverCm : NaN,
         rms: Math.sqrt(sumSq(g.map(c => fftFilter(c, fs, BAND.lo, hi, 0)))),
-        f: gSpec.f, spec: gSpec.amp,
+        f: gSpec.f, spec: gSpec.amp, angSpecDeg, angAxis: pcaAng.proj,
       };
     }
     return res;

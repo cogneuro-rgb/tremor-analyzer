@@ -81,9 +81,13 @@
     $('p-id').classList.toggle('invalid', !hid); if (!hid) err.push('hospital ID');
     document.querySelector('.seg[data-name="gender"]').classList.toggle('invalid', !gender); if (!gender) err.push('gender');
     if (err.length) { $('form-error').textContent = 'Please enter: ' + err.join(', ') + '.'; return null; }
+    const leverTxt = $('p-lever').value.trim(), lever = +leverTxt;
+    const leverOk = leverTxt === '' || (lever >= 1 && lever <= 40);
+    $('p-lever').classList.toggle('invalid', !leverOk);
+    if (!leverOk) { $('form-error').textContent = 'Wrist-to-phone distance must be 1–40 cm (or empty).'; return null; }
     $('form-error').textContent = '';
     return { name, age: +age, gender, hid, dx: $('p-dx').value.trim() || 'Not specified',
-      hand: segValue('hand'), condition: segValue('condition') };
+      hand: segValue('hand'), condition: segValue('condition'), lever: leverTxt === '' ? null : lever };
   }
 
   /* ---------------- sensor-backed timed capture (shared by calibration and recording) ---------------- */
@@ -249,6 +253,19 @@
     $('live-freq').textContent = fx(pk.freq, 1);
     $('live-disp').textContent = isFinite(pk.freq) ? fx(100 * pk.amp / Math.pow(2 * Math.PI * pk.freq, 2), 2) : '–';
     $('live-rate').textContent = `${Sensors.info.name} · ${fx(sp.fs, 0)} samples/s`;
+    // Rotational displacement (gyroscope): angular velocity spectrum / (2πf) = angle amplitude
+    const gs = DSP.liveSpectrum(Sensors.buffers.gyr, CONFIG.liveWindow, 1);
+    $('live-rot-fft').classList.toggle('hidden', !gs);
+    if (gs) {
+      const ang = Array.from(gs.f, (f, k) => (f >= DSP.BAND.lo ? gs.amp[k] / (2 * Math.PI * f) : NaN));
+      const gp = gs.peak, gAng = isFinite(gp.freq) ? gp.amp / (2 * Math.PI * gp.freq) : NaN;
+      livePlots.rot.draw({
+        title: 'Live rotational displacement spectrum', xlabel: 'Frequency (Hz)', ylabel: '°', xmin: 0, xmax: 20, zeroBase: true, minSpan: 0.05,
+        series: [{ x: gs.f, y: ang, color: Plot.THEME.series[3], fill: true }],
+        markers: isFinite(gp.freq) ? [{ x: gp.freq, y: gAng, label: `${fx(gp.freq, 1)} Hz` }] : [],
+      });
+      $('live-rot').textContent = fx(gAng, 1);
+    }
   }
 
   let liveMax = 0;
@@ -276,11 +293,13 @@
     try { await ensureSensors(); } catch (e) { toast(e.message, 4000); return; }
     show('screen-rec');
     $('rec-patient').textContent = `${p.name} · ${p.hid} · ${p.hand} hand · ${p.condition}`;
-    ['live-freq', 'live-acc', 'live-disp'].forEach(id => $(id).textContent = '–');
+    ['live-freq', 'live-acc', 'live-disp', 'live-rot'].forEach(id => $(id).textContent = '–');
     $('rec-progress').style.width = '0%';
     livePlots.time = new Plot.CanvasPlot($('live-time'));
     livePlots.fft = new Plot.CanvasPlot($('live-fft'));
     livePlots.disp = new Plot.CanvasPlot($('live-disp-fft'));
+    $('live-rot-fft').classList.remove('hidden');
+    livePlots.rot = new Plot.CanvasPlot($('live-rot-fft'));
     cancelled = false; liveMax = 0;
     Sensors.setDemoScenario('tremor');
     keepAwake(true);
@@ -302,7 +321,7 @@
       beep(660, 150); setTimeout(() => beep(990, 300), 180);
       stopLive();
       lastRecording = rec;
-      lastResult = DSP.analyze(rec, { accScale: calScale(loadCal()) });
+      lastResult = DSP.analyze(rec, { accScale: calScale(loadCal()) }, { leverCm: patient.lever });
       lastResult.when = new Date();
       lastResult.cal = loadCal();
       lastResult.sensor = Sensors.info.name;
@@ -346,12 +365,23 @@
       ['Amplitude at peak (0-peak)', `${fx(r.acc.peakAmp, 3)} m/s²`],
       ['RMS acceleration (tremor band)', `${fx(r.acc.rms, 3)} m/s²`],
     ];
-    if (r.gyro) rows.push(
-      ['sec', 'Gyroscope (rotation)'],
-      ['Dominant frequency', `${fx(r.gyro.peakFreq, 2)} Hz`],
-      ['Angular velocity amplitude', `${fx(r.gyro.peakAmp, 2)} °/s`],
-      ['Rotation amplitude (0-peak)', `${fx(r.gyro.angleAmpDeg, 2)} °`],
-      ['RMS angular velocity', `${fx(r.gyro.rms, 2)} °/s`]);
+    if (r.gyro) {
+      const gy = r.gyro;
+      rows.push(
+        ['sec', 'Rotational (angular) displacement – gyroscope'],
+        ['Dominant frequency', `${fx(gy.peakFreq, 2)} Hz`],
+        ['Angular displacement amplitude (0-peak)', `${fx(gy.angleAmpDeg, 2)} °`],
+        ['Angular displacement peak-to-peak', `${fx(gy.anglePeakToPeakDeg, 2)} °`],
+        ['RMS angular displacement (tremor band)', `${fx(gy.angleRmsDeg, 2)} °`],
+        ['Maximum angular excursion (1st–99th pct)', `${fx(gy.angleMaxPeakToPeakDeg, 2)} °`],
+        ['Main rotation axis', `${gy.mainAxis} (${fx(gy.mainAxisShare * 100, 0)} %)`]);
+      if (gy.leverCm) rows.push(
+        [`Arc displacement at ${fx(gy.leverCm, 1)} cm (0-peak)`, `${fx(gy.arcAmpCm, 3)} cm`],
+        [`Arc displacement at ${fx(gy.leverCm, 1)} cm (peak-to-peak)`, `${fx(gy.arcPeakToPeakCm, 3)} cm`]);
+      rows.push(
+        ['Angular velocity amplitude', `${fx(gy.peakAmp, 2)} °/s`],
+        ['RMS angular velocity', `${fx(gy.rms, 2)} °/s`]);
+    }
     const cal = r.cal || {};
     rows.push(
       ['sec', 'Recording'],
@@ -381,8 +411,14 @@
         series: [{ x: s.t, y: s.dispAxis, width: 1, color: Plot.THEME.series[1] }] },
     };
     if (r.gyro) {
-      cfg.gyroSpec = { title: 'Gyroscope: angular velocity vs frequency', xlabel: 'Frequency (Hz)', ylabel: '°/s', xmin: 0, xmax: 20, zeroBase: true, minSpan: 0.2,
-        series: [{ x: r.gyro.f, y: r.gyro.spec, color: Plot.THEME.series[3], fill: true }] };
+      const gy = r.gyro, gk = gy.f.findIndex(f => f >= gy.peakFreq);
+      const gPeak = gk > 0 ? Math.max(gy.angSpecDeg[gk - 1], gy.angSpecDeg[gk]) : NaN;
+      const arc = gy.leverCm ? ` (${fx(gy.arcAmpCm, 2)} cm)` : '';
+      cfg.rotSpec = { title: 'Rotational displacement vs frequency', xlabel: 'Frequency (Hz)', ylabel: '°', xmin: 0, xmax: 20, zeroBase: true, minSpan: 0.05,
+        series: [{ x: gy.f, y: gy.angSpecDeg, color: Plot.THEME.series[3], fill: true }],
+        markers: [{ x: gy.peakFreq, y: gPeak, label: `${fx(gy.peakFreq, 2)} Hz · ${fx(gy.angleAmpDeg, 2)}°${arc}` }] };
+      cfg.rotTime = { title: 'Rotational displacement (main axis, integrated gyro)', xlabel: 'Time (s)', ylabel: '°', symmetric: true, minSpan: 0.05,
+        series: [{ x: s.t, y: gy.angAxis, width: 1, color: Plot.THEME.series[3] }] };
     }
     return cfg;
   }
@@ -396,9 +432,15 @@
       ['Dominant frequency', fx(r.peakFreq, 2), 'Hz', ''],
       ['Displacement amplitude', fx(r.disp.peakAmpCm, 2), 'cm', `peak-to-peak ${fx(r.disp.peakToPeakCm, 2)} cm`],
       ['Maximum acceleration', fx(r.acc.maxMag, 2), 'm/s²', `${fx(r.acc.maxMag / G, 3)} g`],
-      r.gyro ? ['Rotation amplitude', fx(r.gyro.angleAmpDeg, 2), '°', `${fx(r.gyro.peakAmp, 1)} °/s at ${fx(r.gyro.peakFreq, 1)} Hz`]
-             : ['RMS displacement', fx(r.disp.rmsCm, 3), 'cm', 'tremor band'],
+      ['RMS displacement', fx(r.disp.rmsCm, 3), 'cm', 'tremor band'],
     ];
+    if (r.gyro) {
+      const gy = r.gyro;
+      tiles.push(['Rotational displacement', fx(gy.angleAmpDeg, 2), '°', `peak-to-peak ${fx(gy.anglePeakToPeakDeg, 2)}° at ${fx(gy.peakFreq, 1)} Hz`]);
+      tiles.push(gy.leverCm
+        ? ['Rotational arc displacement', fx(gy.arcAmpCm, 2), 'cm', `p-p ${fx(gy.arcPeakToPeakCm, 2)} cm at ${fx(gy.leverCm, 0)} cm from wrist`]
+        : ['Angular velocity', fx(gy.peakAmp, 1), '°/s', 'enter wrist–phone distance for cm']);
+    }
     $('res-tiles').innerHTML = tiles.map(t => `<div class="tile"><div class="k">${t[0]}</div><div class="v">${t[1]}<small>${t[2]}</small></div>${t[3] ? `<div class="s">${t[3]}</div>` : ''}</div>`).join('');
     $('res-notes').innerHTML = qualityNotes(r).map(n => `<div class="note">${n}</div>`).join('');
     $('res-table').innerHTML = measurementRows(r).map(row => row[0] === 'sec'
@@ -410,8 +452,11 @@
       new Plot.CanvasPlot($('res-disp-spec')).draw(c.dispSpec);
       new Plot.CanvasPlot($('res-acc-time')).draw(c.accTime);
       new Plot.CanvasPlot($('res-disp-time')).draw(c.dispTime);
-      $('res-gyro-spec').classList.toggle('hidden', !c.gyroSpec);
-      if (c.gyroSpec) new Plot.CanvasPlot($('res-gyro-spec')).draw(c.gyroSpec);
+      ['rot-spec', 'rot-time'].forEach(id => $('res-' + id).classList.toggle('hidden', !c.rotSpec));
+      if (c.rotSpec) {
+        new Plot.CanvasPlot($('res-rot-spec')).draw(c.rotSpec);
+        new Plot.CanvasPlot($('res-rot-time')).draw(c.rotTime);
+      }
     });
   }
 
@@ -419,7 +464,7 @@
   function buildReportPng() {
     const r = lastResult, p = patient, W = 1240, M = 48;
     const rows = measurementRows(r), notes = qualityNotes(r), cfg = plotConfigs(r);
-    const plots = [cfg.accSpec, cfg.dispSpec, cfg.accTime, cfg.dispTime].concat(cfg.gyroSpec ? [cfg.gyroSpec] : []);
+    const plots = [cfg.accSpec, cfg.dispSpec, cfg.accTime, cfg.dispTime].concat(cfg.rotSpec ? [cfg.rotSpec, cfg.rotTime] : []);
     const plotH = 300, colW = (W - 2 * M - 20) / 2;
     const tableH = rows.length * 26 + 20;
     const H = 150 + 130 + tableH + notes.length * 26 + Math.ceil(plots.length / 2) * (plotH + 20) + 110;
@@ -433,7 +478,8 @@
     let y = 150;
     ctx.fillStyle = '#1d2a31'; ctx.textBaseline = 'alphabetic';
     const info = [['Name', p.name], ['Age / gender', `${p.age} y / ${p.gender}`], ['Hospital ID', p.hid],
-      ['Suspected diagnosis', p.dx], ['Hand / condition', `${p.hand} / ${p.condition}`], ['Recording', `${fx(r.duration, 0)} s at ${fx(r.fs, 0)} Hz`]];
+      ['Suspected diagnosis', p.dx], ['Hand / condition', `${p.hand} / ${p.condition}`],
+      ['Recording', `${fx(r.duration, 0)} s at ${fx(r.fs, 0)} Hz` + (p.lever ? ` · wrist–phone ${fx(p.lever, 1)} cm` : '')]];
     info.forEach((kv, i) => {
       const x = M + (i % 2) * (W / 2 - M / 2), yy = y + Math.floor(i / 2) * 36;
       ctx.font = `18px ${F}`; ctx.fillStyle = '#5f6d74'; ctx.fillText(kv[0], x, yy);
@@ -461,7 +507,7 @@
     y += Math.ceil(plots.length / 2) * (plotH + 20) + 24;
     ctx.font = `15px ${F}`; ctx.fillStyle = '#5f6d74';
     [`Displacement obtained by frequency-domain double integration of gravity-free acceleration (band ${fx(r.band.lo, 1)}–${fx(r.band.hi, 0)} Hz).`,
-     'Amplitudes are equivalent sinusoid amplitudes within ±1 Hz of the dominant frequency.',
+     'Amplitudes are equivalent sinusoid amplitudes within ±1 Hz of the dominant frequency. Rotation: gyroscope integrated once; arc = angle (rad) × distance.',
      'Generated by Tremor Analyzer (research tool, not a certified medical device).'].forEach((line, i) => ctx.fillText(line, M, y + i * 22));
     y += 3 * 22 + 20;
     const out = document.createElement('canvas'); out.width = W; out.height = Math.min(H, y);
@@ -480,16 +526,19 @@
       `# Tremor Analyzer recording`, `# Date,${esc(r.when.toISOString())}`,
       `# Name,${esc(p.name)}`, `# Age,${p.age}`, `# Gender,${esc(p.gender)}`, `# Hospital ID,${esc(p.hid)}`,
       `# Suspected diagnosis,${esc(p.dx)}`, `# Hand,${p.hand}`, `# Condition,${p.condition}`,
+      `# Wrist to phone centre (cm),${p.lever == null ? '' : p.lever}`,
       `# Sensor,${esc(r.sensor)}`, `# Sampling rate (Hz),${fs}`, `# Acceleration scale applied,${scale.toFixed(5)}`,
     ];
     measurementRows(r).forEach(row => { if (row[0] !== 'sec') lines.push(`# ${row[0]},${esc(row[1])}`); });
-    lines.push('t_s,lin_x_ms2,lin_y_ms2,lin_z_ms2,acc_x_ms2,acc_y_ms2,acc_z_ms2,gyr_x_dps,gyr_y_dps,gyr_z_dps,disp_main_axis_cm');
+    lines.push('t_s,lin_x_ms2,lin_y_ms2,lin_z_ms2,acc_x_ms2,acc_y_ms2,acc_z_ms2,gyr_x_dps,gyr_y_dps,gyr_z_dps,disp_main_axis_cm,rot_main_axis_deg');
+    const ang = r.gyro ? r.gyro.angAxis : null;
     for (let i = 0; i < lin.t.length; i++) {
       const row = [(lin.t[i] - t0).toFixed(4)];
       for (let c = 0; c < 3; c++) row.push((lin.ch[c][i] * scale).toFixed(5));
       for (let c = 0; c < 3; c++) row.push((acc.ch[c][i] * scale).toFixed(5));
       for (let c = 0; c < 3; c++) row.push(gyr ? gyr.ch[c][i].toFixed(4) : '');
       row.push(r.series.dispAxis[i] != null ? r.series.dispAxis[i].toFixed(5) : '');
+      row.push(ang && ang[i] != null ? ang[i].toFixed(4) : '');
       lines.push(row.join(','));
     }
     return lines.join('\n');

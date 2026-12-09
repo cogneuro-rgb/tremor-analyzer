@@ -94,10 +94,11 @@ button:disabled { opacity: .5; }
 .rec-head { display: flex; align-items: center; justify-content: space-between; }
 .rec-status { font-size: 20px; font-weight: 650; }
 .timer { font-size: 44px; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--primary); min-width: 64px; text-align: right; }
-.live-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 12px; }
-.live-stats > div { background: var(--card); border-radius: 12px; padding: 10px 8px; text-align: center; }
-.live-stats span { display: block; font-size: 22px; font-weight: 700; font-variant-numeric: tabular-nums; }
-.live-stats small { color: var(--muted); font-size: 11px; }
+.live-stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-bottom: 12px; }
+.live-stats > div { background: var(--card); border-radius: 12px; padding: 9px 4px; text-align: center; }
+.live-stats span { display: block; font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.live-stats small { display: block; color: var(--muted); font-size: 10.5px; line-height: 1.25; }
+.hint { display: block; font-size: 12px; color: var(--muted); margin-top: 4px; }
 
 .tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 12px 0 4px; }
 .tile { background: var(--bg); border-radius: 12px; padding: 10px 12px; }
