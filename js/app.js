@@ -633,7 +633,7 @@
   /* ---------------- installable web app (iPhone / browser) ---------------- */
   (function setupWebApp() {
     const C = window.Capacitor;
-    if (C && C.isNativePlatform && C.isNativePlatform()) return;           // native APK / iOS build
+    if (C && C.isNativePlatform && C.isNativePlatform()) { $('android-link').classList.add('hidden'); return; }   // native app
     if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
       navigator.serviceWorker.register('sw.js').catch(e => console.warn('service worker', e));
     }

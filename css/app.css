@@ -129,3 +129,4 @@ table.kv tr.sec td { font-weight: 700; color: var(--primary); border-bottom: 0; 
   .row { grid-template-columns: 1fr; gap: 0; }
   .timer { font-size: 36px; }
 }
+.footnote a { color: var(--primary); font-weight: 600; }

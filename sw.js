@@ -1,7 +1,7 @@
 /* Offline support for the installed web app.
  * Network first (so updates arrive as soon as the phone is online), cached copy when offline.
  * Bump VERSION when files are added or removed. */
-const VERSION = 'tremor-v2';
+const VERSION = 'tremor-v3';
 const SHELL = [
   './', 'index.html', 'manifest.webmanifest', 'css/app.css',
   'js/dsp.js', 'js/plot.js', 'js/sensors.js', 'js/app.js', 'vendor/capacitor.js',
